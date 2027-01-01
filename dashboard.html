@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Branding dashboard</title>
+<style>
+body{color:var(--ink);max-width:620px;margin:auto;padding:16px;text-align:center}
+section{background:var(--card);border-radius:18px;padding:20px;margin:14px 0;box-shadow:0 8px 24px #0002}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin:5px}
+input[type=color]{width:64px;height:44px;padding:4px;vertical-align:middle}label{display:block}
+button{cursor:pointer;font-weight:700}.go{background:var(--go);color:var(--gotext)}.logo{width:100px;height:100px;border-radius:50%;object-fit:contain}[hidden]{display:none}
+</style></head><body>
+<section><img class="logo" src="logo.png" alt=""><h1 class="brand"></h1><p>Branding dashboard. Changes preview here before you save.</p><p id="msg"></p></section>
+<section id="login" hidden><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button class="go" id="signin">Sign in</button></section>
+<div id="dash" hidden>
+<section><h2>Client</h2><select id="list"></select><label>Client ID (letters, numbers, hyphens) <input id="id" value="default"></label></section>
+<section><h2>Look</h2>
+<label>Site name <input id="name"></label><label>Font <select id="font"></select></label>
+<label>Accent <input type="color" id="accent"></label><label>Background <input type="color" id="bg"></label>
+<label>Panels <input type="color" id="card"></label><label>Text <input type="color" id="ink"></label>
+<label>Logo (PNG or JPEG) <input type="file" id="logo" accept="image/png,image/jpeg"></label><button id="nologo">Use XM logo</button>
+<label>Backdrop (JPEG) <input type="file" id="backdrop" accept="image/jpeg"></label><button id="nobg">Remove backdrop</button></section>
+<section><button class="go" id="save">Save and publish</button><button id="reset">Reset to XM look</button><button id="copy">Copy client link</button></section></div>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="config.js"></script>
+<script>window.DASHBOARD=true;firebase.initializeApp(config)</script>
+<script src="theme.js"></script>
+<script>
+const $=id=>document.getElementById(id), KEYS=['name','font','accent','bg','card','ink'];
+const auth=firebase.auth(), db=firebase.database(), say=t=>$('msg').textContent=t, fail=e=>say(e.message);
+let brand={...DEFAULT_BRAND}, all={};
+FONTS.forEach(f=>$('font').add(new Option(f,f)));
+const show=()=>{KEYS.forEach(k=>$(k).value=brand[k]);applyBrand(brand)};
+const cid=()=>$('id').value.trim().toLowerCase().replace(/[^a-z0-9-]/g,'');
+function load(id){$('id').value=id;brand={...DEFAULT_BRAND,...all[id]};show()}
+auth.onAuthStateChanged(u=>{
+  const ok=!!u&&!u.isAnonymous;$('login').hidden=ok;$('dash').hidden=!ok;if(!ok)return;
+  let first=true;
+  db.ref('brands').on('value',s=>{all=s.val()||{};
+    $('list').replaceChildren(...['default',...Object.keys(all).filter(k=>k!=='default')].map(k=>new Option(k,k)));
+    $('list').value=cid();if(first){first=false;load('default')}},fail);
+});
+$('signin').onclick=()=>auth.signInWithEmailAndPassword($('email').value,$('pass').value).catch(fail);
+$('list').onchange=()=>load($('list').value);
+KEYS.forEach(k=>$(k).oninput=()=>{brand[k]=$(k).value;applyBrand(brand)});
+function shrink(file,max,type){return new Promise((ok,no)=>{const img=new Image();
+  img.onload=()=>{const k=Math.min(1,max/Math.max(img.width,img.height)), c=document.createElement('canvas');
+    c.width=img.width*k;c.height=img.height*k;c.getContext('2d').drawImage(img,0,0,c.width,c.height);URL.revokeObjectURL(img.src);ok(c.toDataURL(type,.78))};
+  img.onerror=()=>no(new Error('That image could not be read.'));img.src=URL.createObjectURL(file)})}
+const pickImage=(k,max,type)=>$(k).onchange=()=>{const f=$(k).files[0];if(f)shrink(f,max,type).then(d=>{brand[k]=d;applyBrand(brand)},fail)};
+pickImage('logo',256,'image/png');pickImage('backdrop',1600,'image/jpeg');
+$('nologo').onclick=()=>{brand.logo='';$('logo').value='';applyBrand(brand)};
+$('nobg').onclick=()=>{brand.backdrop='';$('backdrop').value='';applyBrand(brand)};
+$('reset').onclick=()=>{brand={...DEFAULT_BRAND};show();say('Press Save and publish to apply.')};
+$('save').onclick=()=>{const id=cid();if(!id)return say('Enter a client ID.');$('id').value=id;
+  db.ref('brands/'+id).set(brand).then(()=>{$('list').value=id;say('Saved and live.')},fail)};
+$('copy').onclick=()=>{const u=new URL('./',location.href).href+(cid()==='default'?'':'?client='+cid());
+  navigator.clipboard.writeText(u).then(()=>say('Copied: '+u),()=>say(u))};
+</script></body></html>

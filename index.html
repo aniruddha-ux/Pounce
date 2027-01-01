@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pounce</title>
+<title>XM Pounce Arena</title><link rel="icon" href="logo.png">
 <style>
 :root{--bg:#f3f5fb;--card:#fff;--ink:#16204a;--line:#c9cfe4;--go:#ffcf33;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#10163a;--card:#1a2251;--ink:#eef0ff;--line:#3a4480;color-scheme:dark}}
@@ -17,15 +17,23 @@ nav{width:230px;flex:none;background:var(--card);border-right:1px solid var(--li
 nav button{display:block;width:100%;margin:6px 0}main{flex:1;min-width:0;padding:8px 20px}main>*{max-width:760px;margin-left:auto;margin-right:auto}
 #gate{margin-top:12vh}#gate input{display:block;width:min(320px,90%);margin:8px auto}td{text-align:center}
 @media(max-width:700px){#admin{display:block}nav{width:auto;border-right:0}}
+h1,nav h2{display:flex;flex-direction:column;align-items:center;gap:8px}
+.logo{width:84px;height:84px;border-radius:50%;object-fit:contain}
+body>h1{background:var(--card);border-radius:20px;padding:16px;border-top:6px solid var(--go)}
+section{border-radius:18px;box-shadow:0 8px 24px #0002;padding:20px}
+input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:disabled){transform:translateY(-1px);border-color:var(--go)}
+.go{color:var(--gotext);border-color:var(--go)}input:focus,select:focus{outline:3px solid var(--go)}summary::marker{color:var(--go)}
+#rtitle,#entry>details{background:var(--card);border-radius:14px;padding:12px}
+#buzz{box-shadow:0 0 0 10px #ff7d0a33}#msg:not(:empty){background:var(--card);border-radius:12px;padding:8px}
 </style></head><body>
-<h1>Pounce</h1><p id="msg"></p>
+<h1><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h1><p id="msg"></p>
 
 <div id="entry" hidden>
 <section><h2>Join a quiz</h2><input id="code" placeholder="Room code" maxlength="12" autocapitalize="characters"><input id="school" placeholder="School name" maxlength="60"><button class="go" id="join">Enter room</button></section>
 <details><summary>Quizmaster sign in</summary><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button id="signin">Sign in</button></details></div>
 
 <div id="admin" hidden>
-<nav><h2>Pounce</h2><button class="go" id="new">+ New room</button><h3>Rooms</h3><div id="rooms"></div><hr><button id="signout">Sign out</button></nav>
+<nav><h2><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h2><button class="go" id="new">+ New room</button><h3>Rooms</h3><div id="rooms"></div><hr><button id="signout">Sign out</button></nav>
 <main>
 <section id="gate"><h2>Create a room</h2><input id="rname" placeholder="Room name"><input id="rcode" placeholder="Passcode (blank = automatic)" maxlength="12"><button class="go" id="create">Create room</button><p>Or pick a room from the list.</p></section>
 <div id="live" hidden><h2 id="rtitle"></h2>
@@ -212,4 +220,4 @@ setInterval(()=>{
   $('buzz').disabled=!open||!!mine;
   $('abox').hidden=!mine||!!mine.answer; $('send').disabled=!s;
 },200);
-</script></body></html>
+</script><script src="theme.js"></script></body></html>
