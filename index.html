@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pounce</title>
+<style>
+:root{--bg:#f3f5fb;--card:#fff;--ink:#16204a;--line:#c9cfe4;--go:#ffcf33;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#10163a;--card:#1a2251;--ink:#eef0ff;--line:#3a4480;color-scheme:dark}}
+body{font:16px system-ui,sans-serif;background:var(--bg);color:var(--ink);max-width:760px;margin:auto;padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:12px 0}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px;margin:3px}
+button{cursor:pointer;font-weight:600}.go{background:var(--go);color:#16204a}button:disabled{opacity:.4}
+#buzz{display:block;width:220px;height:220px;border-radius:50%;margin:12px auto;font-size:32px}
+table{width:100%;border-collapse:collapse}td{border-top:1px solid var(--line);padding:6px}[hidden]{display:none!important}
+</style></head><body>
+<h1>Pounce</h1><p id="msg"></p>
+
+<div id="entry" hidden>
+<section><h2>Join a quiz</h2><input id="code" placeholder="Room code" maxlength="12" autocapitalize="characters"><input id="school" placeholder="School name" maxlength="60"><button class="go" id="join">Enter room</button></section>
+<details><summary>Quizmaster sign in</summary><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button id="signin">Sign in</button></details></div>
+
+<div id="admin" hidden>
+<section><input id="rname" placeholder="Room name"><input id="rcode" placeholder="Passcode (blank = automatic)" maxlength="12"><button id="create">Create room</button><br><select id="rooms"></select><button id="signout">Sign out</button></section>
+<div id="live" hidden>
+<section><h2 id="rtitle"></h2><p>Schools in the room. Give each one a team letter.</p><table id="schools"></table></section>
+<section><h2 id="qtitle"></h2><button id="prev">Previous</button><button id="next">Next question</button>
+<label>Direct team <select id="direct"></select></label><br>
+<label>Seconds <input id="secs" type="number" value="15" style="width:5em"></label><button class="go" id="open">Start pounce</button><button id="stop">Stop</button><h2 id="aclock"></h2>
+<table id="list"></table><p id="order"></p></section>
+<section><button id="excel">Download Excel</button><button id="end">End quiz and download</button></section>
+</div></div>
+
+<div id="team" hidden>
+<section><h2 id="room"></h2><p id="who"></p><button id="leave">Leave room</button></section>
+<section><h2 id="status"></h2><h2 id="clock"></h2><button class="go" id="buzz">POUNCE</button>
+<div id="abox" hidden><input id="ans" maxlength="150" placeholder="Type your answer" autocomplete="off"><button class="go" id="send">Send answer</button></div></section></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="config.js"></script>
+<script>
+const T=['A','B','C','D','E','F'], $=id=>document.getElementById(id);
+if(typeof config==='undefined'||config.apiKey==='PASTE'){$('msg').textContent='Setup needed: add your Firebase config to config.js';throw 0}
+firebase.initializeApp(config);
+const auth=firebase.auth(), db=firebase.database(), ref=p=>db.ref(p);
+const fail=e=>$('msg').textContent=e.message;
+let offset=0, room=null, state={}, players={}, pounces={}, log={}, name='', me={}, mine=null, inRoom=false;
+ref('.info/serverTimeOffset').on('value',s=>offset=s.val()||0);
+const now=()=>Date.now()+offset;
+const left=()=>state.open?Math.max(0,Math.ceil((state.endsAt-now())/1000)):0;
+const dirFor=i=>T[i%12<6?i%12:11-i%12];
+const el=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+const btn=(text,fn,off)=>{const b=el('button',text);b.onclick=fn;b.disabled=!!off;return b};
+const row=(...cells)=>{const r=el('tr','');cells.forEach(c=>{const d=el('td','');d.append(c);r.append(d)});return r};
+const sorted=q=>Object.entries(pounces[q]||{}).sort((a,b)=>a[1].at-b[1].at);
+
+auth.onAuthStateChanged(u=>{
+  if(u&&!u.isAnonymous){$('entry').hidden=true;$('msg').textContent='';adminView();return}
+  const saved=localStorage.getItem('room');
+  if(u&&saved)teamView(saved,u.uid); else if(!inRoom)$('entry').hidden=false;
+});
+$('signin').onclick=()=>auth.signInWithEmailAndPassword($('email').value,$('pass').value).catch(fail);
+$('signout').onclick=()=>auth.signOut().then(()=>location.reload());
+
+$('join').onclick=async()=>{
+  const code=$('code').value.trim().toUpperCase(), school=$('school').value.trim();
+  if(!/^[A-Z0-9]{3,12}$/.test(code)||!school)return $('msg').textContent='Enter the room code and your school name.';
+  try{
+    const u=auth.currentUser||(await auth.signInAnonymously()).user;
+    if(!(await ref(`rooms/${code}/name`).once('value')).exists())return $('msg').textContent='No room has that code.';
+    await ref(`rooms/${code}/players/${u.uid}`).update({school});
+    localStorage.setItem('room',code);teamView(code,u.uid);
+  }catch(e){fail(e)}
+};
+
+/* Teams */
+function teamView(code,uid){
+  if(inRoom)return; inRoom=true; room=code; $('entry').hidden=true; $('team').hidden=false; $('msg').textContent='';
+  const base=`rooms/${code}/`; let last, pref;
+  const exit=()=>{localStorage.removeItem('room');location.reload()};
+  ref(base+'name').on('value',s=>$('room').textContent=s.val()||'',fail);
+  ref(base+'players/'+uid).on('value',s=>{if(!s.exists())return exit();me=s.val();
+    $('who').textContent=me.school+(me.team?', Team '+me.team:', waiting for a team letter')});
+  ref(base+'state').on('value',s=>{state=s.val()||{};
+    if(state.qid===last)return; last=state.qid; mine=null; $('ans').value=''; $('msg').textContent='';
+    if(pref)pref.off(); pref=ref(`pounces/${code}/${last}/${uid}`); pref.on('value',p=>mine=p.val(),fail)});
+  $('leave').onclick=()=>{if(confirm('Leave this room?'))ref(base+'players/'+uid).remove().then(exit,fail)};
+  $('buzz').onclick=()=>ref(`pounces/${code}/${state.qid}/${uid}`)
+    .set({at:firebase.database.ServerValue.TIMESTAMP,team:me.team,school:me.school}).catch(()=>$('msg').textContent='Pounce not accepted.');
+  $('send').onclick=()=>{const a=$('ans').value.trim();if(a)ref(`pounces/${code}/${state.qid}/${uid}/answer`).set(a)
+    .catch(()=>$('msg').textContent='Answer not accepted: time is up.')};
+}
+
+/* Quizmaster */
+let started=false;
+function adminView(){
+  if(started)return; started=true; $('admin').hidden=false; T.forEach(t=>$('direct').add(new Option(t,t)));
+  ref('rooms').on('value',s=>{$('rooms').replaceChildren(new Option('Choose a room',''));
+    s.forEach(c=>{if(c.key.length<=12)$('rooms').add(new Option(`${c.val().name} (${c.key})`,c.key))});
+    $('rooms').value=room||''},fail);
+}
+$('create').onclick=async()=>{
+  const n=$('rname').value.trim(), code=($('rcode').value.trim()||Math.random().toString(36).slice(2,8)).toUpperCase();
+  if(!n||!/^[A-Z0-9]{3,12}$/.test(code))return $('msg').textContent='Give a room name, and a passcode of 3 to 12 letters or numbers.';
+  if((await ref('rooms/'+code).once('value')).exists())return $('msg').textContent='That passcode is already used.';
+  await ref('rooms/'+code).set({name:n,state:{i:0,qid:'0',direct:'A',open:false}}).catch(fail);
+  $('msg').textContent='Room created. Passcode: '+code;
+};
+$('rooms').onchange=()=>{
+  if(room)[`rooms/${room}`,`pounces/${room}`,`log/${room}`].forEach(p=>ref(p).off());
+  room=$('rooms').value||null; $('live').hidden=!room; state={};players={};pounces={};log={}; if(!room)return;
+  ref('rooms/'+room).on('value',s=>{const v=s.val()||{};name=v.name;state=v.state||{};players=v.players||{};draw()});
+  ref('pounces/'+room).on('value',s=>{pounces=s.val()||{};draw()});
+  ref('log/'+room).on('value',s=>log=s.val()||{});
+};
+const setState=o=>ref(`rooms/${room}/state`).update(o).catch(fail);
+const go=i=>{if(i>=0)setState({i,qid:String(i),direct:dirFor(i),open:false})};
+$('next').onclick=()=>go(state.i+1); $('prev').onclick=()=>go(state.i-1);
+$('direct').onchange=()=>setState({direct:$('direct').value,open:false});
+$('open').onclick=()=>{const t=now(), q=state.qid;
+  ref(`log/${room}/${q}`).update({direct:state.direct,start:log[q]?.start||t});
+  setState({open:true,ended:false,endsAt:t+1000*($('secs').value||15)})};
+$('stop').onclick=()=>setState({open:false});
+function assign(uid,team){
+  const o={};Object.keys(players).forEach(k=>{if(team&&players[k].team===team)o[k+'/team']=null});
+  o[uid+'/team']=team||null; ref(`rooms/${room}/players`).update(o).catch(fail);
+}
+function draw(){
+  if(state.i===undefined)return;
+  const q=state.qid;
+  $('rtitle').textContent=`${name}, passcode ${room}`;
+  $('schools').replaceChildren(...Object.entries(players).map(([id,p])=>{
+    const s=el('select','');['',...T].forEach(t=>s.add(new Option(t?'Team '+t:'No team',t)));
+    s.value=p.team||''; s.onchange=()=>assign(id,s.value);
+    return row(p.school,s,btn('Remove',()=>ref(`rooms/${room}/players/${id}`).remove()))}));
+  $('qtitle').textContent=`Question ${state.i+1}, direct to ${state.direct}`+(state.ended?' (quiz ended)':'');
+  $('direct').value=state.direct;
+  $('list').replaceChildren(...sorted(q).map(([id,p],n)=>{
+    const m=(v,label)=>btn(label+(p.mark===v?' ●':''),()=>ref(`pounces/${room}/${q}/${id}/mark`).set(v));
+    const c=el('span','');c.append(m('Correct','✓'),m('Wrong','✗'));
+    return row(`${n+1}. Team ${p.team}, ${p.school}`,p.answer||'typing…',c)}));
+  const d=T.indexOf(state.direct), step=state.i%12<6?1:5, done=sorted(q).map(e=>e[1].team);
+  $('order').textContent='Pass order: '+T.map((_,k)=>T[(d+k*step)%6]).filter(t=>!done.includes(t)).join(', ');
+}
+function download(){
+  const school=t=>Object.values(players).find(p=>p.team===t)?.school||'';
+  const summary=[['Question','Direct team',...T.map(t=>`Team ${t} ${school(t)}`)]];
+  const detail=[['Question','Pounce order','Team','School','Seconds after start','Answer','Result']];
+  Object.keys(log).sort((a,b)=>a-b).forEach(q=>{const list=sorted(q), n=+q+1;
+    summary.push([n,log[q].direct,...T.map(t=>{const k=list.findIndex(e=>e[1].team===t);
+      return t===log[q].direct?'Direct':k<0?'Did not pounce':'Pounce #'+(k+1)})]);
+    list.forEach(([,p],k)=>detail.push([n,k+1,p.team,p.school,+((p.at-log[q].start)/1000).toFixed(2),p.answer||'',p.mark||'']))});
+  const wb=XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(summary),'Who pounced');
+  XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(detail),'Pounce order');
+  XLSX.writeFile(wb,`pounce-${room}.xlsx`);
+}
+$('excel').onclick=download;
+$('end').onclick=()=>{if(confirm('End this quiz?')){download();setState({open:false,ended:true})}};
+
+setInterval(()=>{
+  const s=left();
+  if(started){$('aclock').textContent=s?s+' s left':'';return}
+  if(!inRoom||state.qid===undefined)return;
+  const direct=me.team===state.direct, open=s>0&&me.team&&!direct;
+  $('clock').textContent=s||'';
+  $('status').textContent=state.ended?'The quiz has ended':`Question ${+state.qid+1}: `+(direct?'direct to you, answer on the mic':mine?.answer?'answer sent':mine?'you pounced':open?'pounce now':'wait');
+  $('buzz').disabled=!open||!!mine;
+  $('abox').hidden=!mine||!!mine.answer; $('send').disabled=!s;
+},200);
+</script></body></html>
