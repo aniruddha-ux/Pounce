@@ -36,7 +36,7 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 <nav><h2><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h2><button class="go" id="new">+ New room</button><h3>Rooms</h3><div id="rooms"></div><hr><button id="signout">Sign out</button></nav>
 <main>
 <section id="gate"><h2>Create a room</h2><input id="rname" placeholder="Room name"><input id="rcode" placeholder="Passcode (blank = automatic)" maxlength="12"><button class="go" id="create">Create room</button><p>Or pick a room from the list.</p></section>
-<div id="live" hidden><h2 id="rtitle"></h2>
+<div id="live" hidden><h2 id="rtitle"></h2><p><button id="rename">Rename room</button><button id="delroom">Delete room</button></p>
 <section><details id="setupbox" open><summary>Round setup</summary><label>Teams <input id="nteams" type="number" min="2" max="26" style="width:5em"></label>
 <div id="rlist"></div><button id="addr">Add round</button><button id="delr">Remove last round</button><button class="go" id="save">Save setup</button></details></section>
 <section><details open><summary>Schools and team letters</summary><table id="schools"></table></details></section>
@@ -170,6 +170,12 @@ $('save').onclick=async()=>{
 $('reset').onclick=()=>{if(!confirm('Wipe all schools, team letters, pounces and answers in this room? Download the Excel first if you need it.'))return;
   db.ref().update({[`pounces/${room}`]:null,[`log/${room}`]:null,[`rooms/${room}/players`]:null,
     [`rooms/${room}/state`]:{i:0,qid:'0',direct:dirFor(0),open:false}}).then(()=>$('msg').textContent='Room reset.',fail)};
+$('rename').onclick=()=>{const n=(prompt('New room name',name)||'').trim();
+  if(n)ref(`rooms/${room}/name`).set(n).then(()=>$('msg').textContent='Room renamed.',fail)};
+$('delroom').onclick=()=>{const code=room;
+  if(!confirm(`Delete "${name}" (${code}) permanently, with its schools, pounces and answers? Download the Excel first if you need it.`))return;
+  pick(null);
+  db.ref().update({[`rooms/${code}`]:null,[`pounces/${code}`]:null,[`log/${code}`]:null}).then(()=>$('msg').textContent='Room deleted.',fail)};
 function assign(uid,team){
   const o={};Object.keys(players).forEach(k=>{if(team&&players[k].team===team)o[k+'/team']=null});
   o[uid+'/team']=team||null; ref(`rooms/${room}/players`).update(o).catch(fail);
