@@ -26,6 +26,9 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 #rtitle,#entry>details{background:var(--card);border-radius:14px;padding:12px}
 #buzz{box-shadow:0 0 0 10px #ff7d0a33}#msg:not(:empty){background:var(--card);border-radius:12px;padding:8px}
 #bzbtn{display:block;width:220px;height:220px;border-radius:50%;margin:12px auto;font-size:32px}
+#navtoggle{position:fixed;top:8px;left:8px;z-index:5}body.nonav nav,body.buzzmode nav,body.buzzmode #navtoggle{display:none}
+#buzzview{max-width:900px;padding-top:12px}#buzzview h2{font-size:2em;margin:10px}#buzzview table{font-size:1.7em}#buzzview td{padding:14px}
+#bzlist tr:first-child{background:var(--go);color:var(--gotext);font-weight:700}#buzzview .act{font-size:1.2em;padding:14px 24px}
 </style></head><body>
 <h1><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h1><p id="msg"></p>
 
@@ -34,10 +37,11 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 <details><summary>Quizmaster sign in</summary><input id="email" type="email" placeholder="Email"><input id="pass" type="password" placeholder="Password"><button id="signin">Sign in</button></details></div>
 
 <div id="admin" hidden>
+<button id="navtoggle" title="Show or hide the side panel">☰</button>
 <nav><h2><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h2><button class="go" id="new">+ New room</button><h3>Rooms</h3><div id="rooms"></div><hr><button id="signout">Sign out</button></nav>
 <main>
 <section id="gate"><h2>Create a room</h2><input id="rname" placeholder="Room name"><input id="rcode" placeholder="Passcode (blank = automatic)" maxlength="12"><button class="go" id="create">Create room</button><p>Or pick a room from the list.</p></section>
-<div id="live" hidden><h2 id="rtitle"></h2><p><button id="rename">Rename room</button><button id="delroom">Delete room</button></p>
+<div id="live" hidden><h2 id="rtitle"></h2><p><button id="rename">Rename room</button><button id="delroom">Delete room</button><button class="go" id="tobuzz">Move to buzzer</button></p>
 <section><details id="setupbox" open><summary>Round setup</summary><label>Teams <input id="nteams" type="number" min="2" max="26" style="width:5em"></label>
 <div id="rlist"></div><button id="addr">Add round</button><button id="delr">Remove last round</button><button class="go" id="save">Save setup</button></details></section>
 <section><details open><summary>Schools and team letters</summary><table id="schools"></table></details></section>
@@ -47,8 +51,10 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 <label>Seconds <input id="secs" type="number" value="15" style="width:5em"></label><button class="go" id="open">Start pounce</button><button id="stop">Stop</button><h2 id="aclock"></h2>
 <table id="list"></table><p id="order"></p></section>
 <section><button id="excel">Download Excel</button><button id="end">End quiz and download</button><button id="reset">Reset room</button></section>
-<section><h2>Buzzer</h2><p>Not included in the Excel.</p><button class="go" id="bznew">Open new buzzer</button><button id="bzlock">Lock buzzer</button><h3 id="bzhead"></h3><table id="bzlist"></table></section>
-</div></main></div>
+
+</div><div id="buzzview" hidden><section><h1><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h1>
+<h2 id="bzhead"></h2><button class="go act" id="bzlock">Lock buzzer</button><button class="act" id="bzclear">Clear buzzer</button><table id="bzlist"></table></section>
+<button id="topounce">Back to pounce</button></div></main></div>
 
 <div id="team" hidden>
 <section><h2 id="room"></h2><p id="who"></p><button id="leave">Leave room</button></section>
@@ -104,13 +110,19 @@ $('join').onclick=async()=>{
 
 /* Buzzer */
 let buzzer={}, buzzes={};
+const ordinal=n=>n+(n%100>10&&n%100<14?'th':['th','st','nd','rd'][n%10]||'th');
 function drawBuzz(){
   const list=Object.values(buzzes['b'+buzzer.n]||{}).sort((a,b)=>a.at-b.at);
-  $('bzhead').textContent=buzzer.n?`Buzzer ${buzzer.n}: ${buzzer.open?'open':'locked'}`:'';
-  $('bzlist').replaceChildren(...list.map((p,i)=>row(`${i+1}. ${p.team?'Team '+p.team+', ':''}${p.school}`,i?`+${((p.at-list[0].at)/1000).toFixed(2)} s`:'First')));
+  $('bzhead').textContent=buzzer.open?'Buzzer open':'Buzzer locked';
+  $('bzlock').disabled=!buzzer.open;
+  $('bzlist').replaceChildren(...list.map((p,i)=>row(ordinal(i+1),
+    (p.team?'Team '+p.team+', ':'')+p.school,buzzer.at?((p.at-buzzer.at)/1000).toFixed(2)+' s':'')));
 }
-$('bznew').onclick=()=>ref(`rooms/${room}/buzzer`).set({n:(buzzer.n||0)+1,open:true}).catch(fail);
-$('bzlock').onclick=()=>{if(buzzer.n)ref(`rooms/${room}/buzzer/open`).set(false).catch(fail)};
+$('bzclear').onclick=()=>ref(`rooms/${room}/buzzer`).set({n:(buzzer.n||0)+1,open:true,at:firebase.database.ServerValue.TIMESTAMP}).catch(fail);
+$('bzlock').onclick=()=>ref(`rooms/${room}/buzzer/open`).set(false).catch(fail);
+function view(buzz){$('live').hidden=buzz;$('buzzview').hidden=!buzz;document.body.classList.toggle('buzzmode',buzz);$('msg').textContent=''}
+$('tobuzz').onclick=()=>view(true);$('topounce').onclick=()=>view(false);
+$('navtoggle').onclick=()=>document.body.classList.toggle('nonav');
 function teamBuzzer(code,uid){
   let bref, done=false, last;
   const paint=()=>{$('bzbtn').disabled=!buzzer.open||done;
@@ -160,7 +172,7 @@ $('create').onclick=async()=>{
   await ref('rooms/'+code).set({name:n,state:{i:0,qid:'0',direct:'A',open:false}}).catch(fail);
   pick(code);$('msg').textContent='Room created. Passcode: '+code;
 };
-function pick(code){
+function pick(code){view(false);
   if(room)[`rooms/${room}`,`pounces/${room}`,`log/${room}`].forEach(p=>ref(p).off());
   room=code; shown=''; $('msg').textContent=''; $('live').hidden=!room; $('gate').hidden=!!room; listRooms(); $('setupbox').open=true; state={};players={};pounces={};log={}; if(!room)return;
   ref('rooms/'+room).on('value',s=>{const v=s.val()||{};name=v.name;state=v.state||{};setup=v.setup||DEF;buzzer=v.buzzer||{};buzzes=v.buzzes||{};drawBuzz();T=letters(setup.teams);editor();players=v.players||{};draw()});
