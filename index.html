@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>XM Pounce Arena</title><link rel="icon" href="logo.png">
+<title>XM Pounce &amp; Buzz Arena</title><link rel="icon" href="logo.png">
 <style>
 :root{--bg:#f3f5fb;--card:#fff;--ink:#16204a;--line:#c9cfe4;--go:#ffcf33;color-scheme:light}
 @media(prefers-color-scheme:dark){:root{--bg:#10163a;--card:#1a2251;--ink:#eef0ff;--line:#3a4480;color-scheme:dark}}
@@ -30,7 +30,7 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 #buzzview{max-width:900px;padding-top:12px}#buzzview h2{font-size:2em;margin:10px}#buzzview table{font-size:1.7em}#buzzview td{padding:14px}
 #bzlist tr:first-child{background:var(--go);color:var(--gotext);font-weight:700}#buzzview .act{font-size:1.2em;padding:14px 24px}
 </style></head><body>
-<h1><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h1><p id="msg"></p>
+<h1><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce &amp; Buzz Arena</span></h1><p id="msg"></p>
 
 <div id="entry" hidden>
 <section><h2>Join a quiz</h2><input id="code" placeholder="Room code" maxlength="12" autocapitalize="characters"><input id="school" placeholder="School name" maxlength="60"><button class="go" id="join">Enter room</button></section>
@@ -38,7 +38,7 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 
 <div id="admin" hidden>
 <button id="navtoggle" title="Show or hide the side panel">☰</button>
-<nav><h2><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h2><button class="go" id="new">+ New room</button><h3>Rooms</h3><div id="rooms"></div><hr><button id="signout">Sign out</button></nav>
+<nav><h2><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce &amp; Buzz Arena</span></h2><button class="go" id="new">+ New room</button><h3>Rooms</h3><div id="rooms"></div><hr><button id="signout">Sign out</button></nav>
 <main>
 <section id="gate"><h2>Create a room</h2><input id="rname" placeholder="Room name"><input id="rcode" placeholder="Passcode (blank = automatic)" maxlength="12"><button class="go" id="create">Create room</button><p>Or pick a room from the list.</p></section>
 <div id="live" hidden><h2 id="rtitle"></h2><p><button id="rename">Rename room</button><button id="delroom">Delete room</button><button class="go" id="tobuzz">Move to buzzer</button></p>
@@ -52,7 +52,7 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 <table id="list"></table><p id="order"></p></section>
 <section><button id="excel">Download Excel</button><button id="end">End quiz and download</button><button id="reset">Reset room</button></section>
 
-</div><div id="buzzview" hidden><section><h1><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h1>
+</div><div id="buzzview" hidden><section><h1><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce &amp; Buzz Arena</span></h1>
 <h2 id="bzhead"></h2><button class="go act" id="bzlock">Lock buzzer</button><button class="act" id="bzclear">Clear buzzer</button><table id="bzlist"></table></section>
 <button id="topounce">Back to pounce</button></div></main></div>
 

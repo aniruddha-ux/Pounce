@@ -1,5 +1,5 @@
 // Applies a client's branding to the page
-const DEFAULT_BRAND={name:'XM Pounce Arena',accent:'#ff7d0a',bg:'#000000',card:'#ffffff',ink:'#111111',font:'Poppins',logo:'',backdrop:''};
+const DEFAULT_BRAND={name:'XM Pounce & Buzz Arena',accent:'#ff7d0a',bg:'#000000',card:'#ffffff',ink:'#111111',font:'Poppins',logo:'',backdrop:''};
 const FONTS=['Poppins','Inter','Montserrat','Roboto','Nunito','Lato','Oswald','Merriweather','Playfair Display','Baloo 2'];
 function applyBrand(data){
   const b={...DEFAULT_BRAND,...data}, st=document.documentElement.style;
