@@ -25,6 +25,7 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 .go{color:var(--gotext);border-color:var(--go)}input:focus,select:focus{outline:3px solid var(--go)}summary::marker{color:var(--go)}
 #rtitle,#entry>details{background:var(--card);border-radius:14px;padding:12px}
 #buzz{box-shadow:0 0 0 10px #ff7d0a33}#msg:not(:empty){background:var(--card);border-radius:12px;padding:8px}
+#bzbtn{display:block;width:220px;height:220px;border-radius:50%;margin:12px auto;font-size:32px}
 </style></head><body>
 <h1><img class="logo" src="logo.png" alt=""><span class="brand">XM Pounce Arena</span></h1><p id="msg"></p>
 
@@ -46,12 +47,15 @@ input,select,button{border-radius:12px}button{transition:.15s}button:hover:not(:
 <label>Seconds <input id="secs" type="number" value="15" style="width:5em"></label><button class="go" id="open">Start pounce</button><button id="stop">Stop</button><h2 id="aclock"></h2>
 <table id="list"></table><p id="order"></p></section>
 <section><button id="excel">Download Excel</button><button id="end">End quiz and download</button><button id="reset">Reset room</button></section>
+<section><h2>Buzzer</h2><p>Not included in the Excel.</p><button class="go" id="bznew">Open new buzzer</button><button id="bzlock">Lock buzzer</button><h3 id="bzhead"></h3><table id="bzlist"></table></section>
 </div></main></div>
 
 <div id="team" hidden>
 <section><h2 id="room"></h2><p id="who"></p><button id="leave">Leave room</button></section>
-<section><h2 id="status"></h2><h2 id="clock"></h2><button class="go" id="buzz">POUNCE</button>
-<div id="abox" hidden><input id="ans" maxlength="150" placeholder="Type your answer" autocomplete="off"><button class="go" id="send">Send answer</button></div></section></div>
+<section id="pz"><h2 id="status"></h2><h2 id="clock"></h2><button class="go" id="buzz">POUNCE</button>
+<div id="abox" hidden><input id="ans" maxlength="150" placeholder="Type your answer" autocomplete="off"><button class="go" id="send">Send answer</button></div></section>
+<section id="bz" hidden><h2 id="bzstatus"></h2><button class="go" id="bzbtn" disabled>BUZZ</button></section>
+<section><button id="switch">Move to buzzer</button></section></div>
 
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
@@ -98,10 +102,33 @@ $('join').onclick=async()=>{
   }catch(e){fail(e)}
 };
 
+/* Buzzer */
+let buzzer={}, buzzes={};
+function drawBuzz(){
+  const list=Object.values(buzzes['b'+buzzer.n]||{}).sort((a,b)=>a.at-b.at);
+  $('bzhead').textContent=buzzer.n?`Buzzer ${buzzer.n}: ${buzzer.open?'open':'locked'}`:'';
+  $('bzlist').replaceChildren(...list.map((p,i)=>row(`${i+1}. ${p.team?'Team '+p.team+', ':''}${p.school}`,i?`+${((p.at-list[0].at)/1000).toFixed(2)} s`:'First')));
+}
+$('bznew').onclick=()=>ref(`rooms/${room}/buzzer`).set({n:(buzzer.n||0)+1,open:true}).catch(fail);
+$('bzlock').onclick=()=>{if(buzzer.n)ref(`rooms/${room}/buzzer/open`).set(false).catch(fail)};
+function teamBuzzer(code,uid){
+  let bref, done=false, last;
+  const paint=()=>{$('bzbtn').disabled=!buzzer.open||done;
+    $('bzstatus').textContent=done?'You buzzed':buzzer.open?'Buzz now':'Buzzer is locked'};
+  ref(`rooms/${code}/buzzer`).on('value',s=>{buzzer=s.val()||{};
+    if(buzzer.n!==last){last=buzzer.n;done=false;if(bref)bref.off();
+      if(last){bref=ref(`rooms/${code}/buzzes/b${last}/${uid}`);bref.on('value',x=>{done=x.exists();paint()},fail)}}
+    paint()},fail);
+  $('bzbtn').onclick=()=>{const p={at:firebase.database.ServerValue.TIMESTAMP,school:me.school};if(me.team)p.team=me.team;
+    ref(`rooms/${code}/buzzes/b${buzzer.n}/${uid}`).set(p).catch(()=>$('msg').textContent='Buzz not accepted.')};
+  $('switch').onclick=()=>{const toBuzz=$('bz').hidden;$('bz').hidden=!toBuzz;$('pz').hidden=toBuzz;
+    $('switch').textContent=toBuzz?'Back to pounce':'Move to buzzer'};
+}
+
 /* Teams */
 function teamView(code,uid){
   if(inRoom)return; inRoom=true; room=code; $('entry').hidden=true; $('team').hidden=false; $('msg').textContent='';
-  const base=`rooms/${code}/`; let last, pref;
+  const base=`rooms/${code}/`; let last, pref; teamBuzzer(code,uid);
   const exit=()=>{localStorage.removeItem('room');location.reload()};
   ref(base+'name').on('value',s=>$('room').textContent=s.val()||'',fail);
   ref(base+'players/'+uid).on('value',s=>{if(!s.exists())return exit();me=s.val();
@@ -136,7 +163,7 @@ $('create').onclick=async()=>{
 function pick(code){
   if(room)[`rooms/${room}`,`pounces/${room}`,`log/${room}`].forEach(p=>ref(p).off());
   room=code; shown=''; $('msg').textContent=''; $('live').hidden=!room; $('gate').hidden=!!room; listRooms(); $('setupbox').open=true; state={};players={};pounces={};log={}; if(!room)return;
-  ref('rooms/'+room).on('value',s=>{const v=s.val()||{};name=v.name;state=v.state||{};setup=v.setup||DEF;T=letters(setup.teams);editor();players=v.players||{};draw()});
+  ref('rooms/'+room).on('value',s=>{const v=s.val()||{};name=v.name;state=v.state||{};setup=v.setup||DEF;buzzer=v.buzzer||{};buzzes=v.buzzes||{};drawBuzz();T=letters(setup.teams);editor();players=v.players||{};draw()});
   ref('pounces/'+room).on('value',s=>{pounces=s.val()||{};draw()});
   ref('log/'+room).on('value',s=>log=s.val()||{});
 }
@@ -168,7 +195,7 @@ $('save').onclick=async()=>{
   go(Math.min(state.i,total()-1));$('setupbox').open=false;$('msg').textContent='Setup saved.';
 };
 $('reset').onclick=()=>{if(!confirm('Wipe all schools, team letters, pounces and answers in this room? Download the Excel first if you need it.'))return;
-  db.ref().update({[`pounces/${room}`]:null,[`log/${room}`]:null,[`rooms/${room}/players`]:null,
+  db.ref().update({[`pounces/${room}`]:null,[`log/${room}`]:null,[`rooms/${room}/players`]:null,[`rooms/${room}/buzzer`]:null,[`rooms/${room}/buzzes`]:null,
     [`rooms/${room}/state`]:{i:0,qid:'0',direct:dirFor(0),open:false}}).then(()=>$('msg').textContent='Room reset.',fail)};
 $('rename').onclick=()=>{const n=(prompt('New room name',name)||'').trim();
   if(n)ref(`rooms/${room}/name`).set(n).then(()=>$('msg').textContent='Room renamed.',fail)};
